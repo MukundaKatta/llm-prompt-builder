@@ -16,5 +16,12 @@ classifiers = [
     "Intended Audience :: Developers",
 ]
 
+[project.urls]
+Homepage = "https://github.com/MukundaKatta/llm-prompt-builder"
+Repository = "https://github.com/MukundaKatta/llm-prompt-builder"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+llm_prompt_builder = ["py.typed"]

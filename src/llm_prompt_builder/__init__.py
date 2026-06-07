@@ -42,15 +42,19 @@ class PromptBuilder:
         return self
 
     def system(self, content: str) -> "PromptBuilder":
+        """Append a ``system`` role message and return ``self`` for chaining."""
         return self.add("system", content)
 
     def user(self, content: str) -> "PromptBuilder":
+        """Append a ``user`` role message and return ``self`` for chaining."""
         return self.add("user", content)
 
     def assistant(self, content: str) -> "PromptBuilder":
+        """Append an ``assistant`` role message and return ``self`` for chaining."""
         return self.add("assistant", content)
 
     def tool_result(self, content: str) -> "PromptBuilder":
+        """Append a ``tool`` role message and return ``self`` for chaining."""
         return self.add("tool", content)
 
     def build(
@@ -58,24 +62,39 @@ class PromptBuilder:
         variables: Optional[dict[str, Any]] = None,
         skip_empty: bool = True,
     ) -> list[dict[str, Any]]:
-        """
-        Return the message list.
+        """Return the assembled message list.
 
         Parameters
         ----------
         variables:
-            If provided, format each content string with these values.
-            Unresolved placeholders are left as-is (no KeyError).
+            If provided, format each content string with these values using
+            :py:meth:`str.format_map`. Missing top-level placeholders are left
+            verbatim (e.g. ``{name}`` stays ``{name}``) rather than raising a
+            ``KeyError``. Malformed placeholders or expressions that cannot be
+            resolved (bad format specs, out-of-range indexing such as
+            ``{x[9]}``, missing dict keys such as ``{x[missing]}``, attribute
+            access on incompatible types) are left as-is instead of raising.
         skip_empty:
-            Drop messages whose content is empty after formatting.
+            If ``True`` (default), drop messages whose content is empty or
+            whitespace-only after formatting.
+
+        Returns
+        -------
+        list of dict
+            A list of ``{"role": str, "content": str}`` dictionaries, the shape
+            expected by most chat-completion style LLM APIs.
         """
         out: list[dict[str, Any]] = []
         for msg in self._messages:
             content = msg.content
             if variables:
+                # Subscript/attribute access in format strings ({x[0]}, {x.attr})
+                # can raise IndexError, KeyError or TypeError in addition to the
+                # ValueError/AttributeError that bad format specs raise. Catch
+                # them all so substitution is genuinely "safe" and never escapes.
                 try:
                     content = content.format_map(_SafeFormatMap(variables))
-                except (ValueError, AttributeError):
+                except (ValueError, AttributeError, IndexError, KeyError, TypeError):
                     pass
             if skip_empty and not content.strip():
                 continue
@@ -89,10 +108,12 @@ class PromptBuilder:
         return pb
 
     def clear(self) -> "PromptBuilder":
+        """Remove all messages and return ``self`` for chaining."""
         self._messages.clear()
         return self
 
     def __len__(self) -> int:
+        """Return the number of messages currently held by the builder."""
         return len(self._messages)
 
     def __repr__(self) -> str:
