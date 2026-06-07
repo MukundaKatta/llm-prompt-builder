@@ -1,10 +1,16 @@
 """
 llm-prompt-builder: Fluent builder for assembling multi-turn LLM message lists.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass
 from typing import Any, Optional
+
+# Matches a simple ``{identifier}`` placeholder. Anything more complex
+# (attribute/index access, literal braces, JSON, format specs) is left untouched.
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 @dataclass
@@ -73,10 +79,7 @@ class PromptBuilder:
         for msg in self._messages:
             content = msg.content
             if variables:
-                try:
-                    content = content.format_map(_SafeFormatMap(variables))
-                except (ValueError, AttributeError):
-                    pass
+                content = _substitute(content, variables)
             if skip_empty and not content.strip():
                 continue
             out.append({"role": msg.role, "content": content})
@@ -114,14 +117,27 @@ class PromptBuilder:
         return self
 
 
-class _SafeFormatMap(dict):
-    """dict subclass that returns {key} for missing keys instead of raising."""
+def _substitute(content: str, variables: dict[str, Any]) -> str:
+    """
+    Replace simple ``{name}`` placeholders found in ``variables``.
 
-    def __missing__(self, key: str) -> str:
-        return "{" + key + "}"
+    Only bare ``{identifier}`` placeholders are touched. Unknown placeholders,
+    literal braces (including JSON like ``{"a": 1}``), and complex expressions
+    such as ``{x.y}`` or ``{x[0]}`` are left exactly as-is, so substitution
+    never corrupts content or raises.
+    """
+
+    def repl(match: "re.Match[str]") -> str:
+        key = match.group(1)
+        if key in variables:
+            return str(variables[key])
+        return match.group(0)
+
+    return _PLACEHOLDER.sub(repl, content)
 
 
 # -- convenience functions ------------------------------------------------
+
 
 def system_user(system: str, user: str, **kwargs: Any) -> list[dict[str, Any]]:
     """Shortcut: single system + user message."""

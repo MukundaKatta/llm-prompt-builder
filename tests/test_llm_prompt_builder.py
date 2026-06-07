@@ -1,4 +1,3 @@
-import pytest
 from llm_prompt_builder import PromptBuilder, system_user, chat_messages
 
 
@@ -134,10 +133,7 @@ def test_system_user_helper():
 
 
 def test_chat_messages_helper():
-    msgs = chat_messages(
-        ("user", "Hi"), ("assistant", "Hello!"),
-        system="Be helpful."
-    )
+    msgs = chat_messages(("user", "Hi"), ("assistant", "Hello!"), system="Be helpful.")
     assert msgs[0]["role"] == "system"
     assert len(msgs) == 3
 
@@ -151,3 +147,35 @@ def test_chat_messages_no_system():
 def test_empty_builder():
     pb = PromptBuilder()
     assert pb.build() == []
+
+
+def test_literal_braces_preserved_during_substitution():
+    pb = PromptBuilder()
+    pb.user('Return JSON like {"key": "value"} about {topic}')
+    msgs = pb.build(variables={"topic": "Python"})
+    assert msgs[0]["content"] == 'Return JSON like {"key": "value"} about Python'
+
+
+def test_complex_placeholders_left_untouched():
+    pb = PromptBuilder()
+    pb.user("{user.name} picked {items[0]}")
+    msgs = pb.build(variables={"user": "x", "items": "y"})
+    # Attribute/index expressions must not be resolved or corrupted.
+    assert msgs[0]["content"] == "{user.name} picked {items[0]}"
+
+
+def test_non_string_variable_values():
+    pb = PromptBuilder()
+    pb.user("count={n}")
+    msgs = pb.build(variables={"n": 5})
+    assert msgs[0]["content"] == "count=5"
+
+
+def test_append_builder_preserves_content():
+    pb1 = PromptBuilder().system("s1")
+    pb2 = PromptBuilder().user("u1")
+    pb1.append_builder(pb2)
+    assert pb1.build() == [
+        {"role": "system", "content": "s1"},
+        {"role": "user", "content": "u1"},
+    ]
